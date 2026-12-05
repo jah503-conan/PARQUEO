@@ -315,7 +315,7 @@
         <span>Tarifario Oficial de Estacionamiento</span>
       </div>
       <div class="font-medium text-slate-400">
-        Control de Caja v2.2
+        Control de Caja v2.3
       </div>
     </div>
   </footer>
@@ -328,8 +328,8 @@
     let isCashCalcActive = false;
     let calculatedTotal = 0.00;
 
-    // Contador Global Compartido en Google Sheets (sincronizado entre las 4 computadoras)
-    const SHEETS_COUNTER_URL = 'https://script.google.com/macros/s/AKfycbzgWZ6BYaLCeSl6ML1XawlhTLZRhlbrwwY9tAQXzTvA2qiQ1ae-Fzlw-10bcE-Rg9wj/exec';
+    // Contador Global Compartido entre las 4 computadoras (CounterAPI v2)
+    const COUNTER_V2_BASE = 'https://api.counterapi.dev/v2/grupo-roble-parqueo/tickets-atendidos';
     let debounceTimer = null;
     let ultimoTicketContado = '';
     let initialLoadDone = false;
@@ -373,7 +373,7 @@
       }
     }
 
-    async function fetchConTiempoLimite(url, timeoutMs = 8000) {
+    async function fetchConTiempoLimite(url, timeoutMs = 5000) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -387,12 +387,11 @@
       const counterEl = document.getElementById('globalCounter');
       if (!counterEl) return;
       try {
-        const res = await fetchConTiempoLimite(`${SHEETS_COUNTER_URL}?t=${Date.now()}`);
+        const res = await fetchConTiempoLimite(COUNTER_V2_BASE);
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        if (typeof data.count === 'number') {
-          counterEl.textContent = data.count.toLocaleString('es-ES');
-        }
+        const json = await res.json();
+        const total = json?.data?.up_count ?? 0;
+        counterEl.textContent = Number(total).toLocaleString('es-ES');
       } catch (e) {
         if (counterEl.textContent === '...') {
           counterEl.textContent = '0';
@@ -410,11 +409,12 @@
         ultimoTicketContado = claveActual;
 
         try {
-          const res = await fetchConTiempoLimite(`${SHEETS_COUNTER_URL}?action=up&t=${Date.now()}`);
+          const res = await fetchConTiempoLimite(`${COUNTER_V2_BASE}/up`);
           if (!res.ok) throw new Error('HTTP ' + res.status);
-          const data = await res.json();
-          if (typeof data.count === 'number') {
-            document.getElementById('globalCounter').textContent = data.count.toLocaleString('es-ES');
+          const json = await res.json();
+          const total = json?.data?.up_count;
+          if (typeof total === 'number') {
+            document.getElementById('globalCounter').textContent = total.toLocaleString('es-ES');
           }
         } catch (e) {
           // Sin interrumpir la operación de cobro si hay microcorte de red
@@ -553,4 +553,135 @@
 
     // Calculation Engine with SmartFit, Cinépolis, 0-10 Min Rules & Midnight Detection
     function calcularTarifa() {
-      const entryVal = document.getElementBy
+      const entryVal = document.getElementById('inputEntryTime').value;
+      const exitVal = document.getElementById('inputExitTime').value;
+      if (!entryVal || !exitVal) return;
+
+      const [entryH, entryM] = entryVal.split(':').map(Number);
+      const [exitH, exitM] = exitVal.split(':').map(Number);
+
+      let entryTotalMinutes = entryH * 60 + entryM;
+      let exitTotalMinutes = exitH * 60 + exitM;
+
+      const cruzoMedianoche = exitTotalMinutes < entryTotalMinutes;
+      const midnightAlert = document.getElementById('midnightAlert');
+      if (cruzoMedianoche) {
+        exitTotalMinutes += 24 * 60;
+        midnightAlert.classList.remove('hidden');
+      } else {
+        midnightAlert.classList.add('hidden');
+      }
+
+      const diffMinutes = exitTotalMinutes - entryTotalMinutes;
+      const displayHours = Math.floor(diffMinutes / 60);
+      const displayMins = diffMinutes % 60;
+      document.getElementById('displayDuration').textContent = `${displayHours}h ${displayMins}m`;
+
+      let subtotal = 0;
+      let baseRateText = "$0.00";
+      const gracePeriodBadge = document.getElementById('gracePeriodBadge');
+      gracePeriodBadge.classList.add('hidden');
+
+      if (currentModalidad === 'GENERAL') {
+        if (diffMinutes <= 10) {
+          // Gracia / Tolerancia: 0 a 10 minutos es gratis en ticket normal
+          subtotal = 0.00;
+          baseRateText = "$0.00 (Gratis 0-10m)";
+          gracePeriodBadge.classList.remove('hidden');
+        } else if (diffMinutes <= 120) {
+          subtotal = 0.50;
+          baseRateText = "$0.50 (<= 2h)";
+        } else if (diffMinutes <= 180) {
+          subtotal = 1.00;
+          baseRateText = "$1.00 (2h - 3h)";
+        } else {
+          subtotal = 1.00;
+          const extraMinutes = diffMinutes - 180;
+          const extraHours = Math.ceil(extraMinutes / 60);
+          subtotal += extraHours * 1.00;
+          baseRateText = `$1.00 + ${extraHours}h extra`;
+        }
+      } else {
+        // Tarjeta recargable: Cobra desde el minuto 1
+        if (diffMinutes <= 180) {
+          subtotal = 0.50;
+          baseRateText = "$0.50 (<= 3h)";
+        } else if (diffMinutes <= 240) {
+          subtotal = 1.00;
+          baseRateText = "$1.00 (3h - 4h)";
+        } else {
+          subtotal = 1.00;
+          const extraMinutes = diffMinutes - 240;
+          const extraHours = Math.ceil(extraMinutes / 60);
+          subtotal += extraHours * 1.00;
+          baseRateText = `$1.00 + ${extraHours}h extra`;
+        }
+      }
+
+      let discount = 0;
+      let discountLabel = "Descuento Aplicado:";
+      const warningBox = document.getElementById('smartfitWarning');
+      warningBox.classList.add('hidden');
+
+      if (currentDiscount === 'CINEPOLIS') {
+        discount = 1.00;
+        discountLabel = "Descuento CINÉPOLIS:";
+      } else if (currentDiscount === 'SMARTFIT') {
+        discountLabel = "Descuento SMARTFIT:";
+        // SmartFit logic: Valid <= 120 minutes
+        if (diffMinutes <= 120) {
+          discount = subtotal; // Covers 100% of the cost ($0.00 total)
+        } else {
+          discount = 0.00; // Over 2 hours -> Exceeded, no effect!
+          warningBox.classList.remove('hidden');
+        }
+      }
+
+      calculatedTotal = Math.max(0, subtotal - discount);
+
+      document.getElementById('displayBaseRate').textContent = baseRateText;
+      document.getElementById('displaySubtotal').textContent = `$${subtotal.toFixed(2)}`;
+      document.getElementById('displayDiscountLabel').textContent = discountLabel;
+      document.getElementById('displayDiscount').textContent = `-$${discount.toFixed(2)}`;
+      document.getElementById('displayTotal').textContent = `$${calculatedTotal.toFixed(2)}`;
+
+      calcularCambio();
+    }
+
+    function setCash(amount) {
+      document.getElementById('inputCash').value = amount.toFixed(2);
+      calcularCambio();
+    }
+
+    function calcularCambio() {
+      if (!isCashCalcActive) return;
+      const cashInput = parseFloat(document.getElementById('inputCash').value) || 0;
+      const changeDisplay = document.getElementById('displayChange');
+
+      if (cashInput >= calculatedTotal) {
+        const change = cashInput - calculatedTotal;
+        changeDisplay.innerHTML = `<span>$${change.toFixed(2)}</span> <i class="fa-solid fa-check text-roble-600 text-base"></i>`;
+        changeDisplay.className = "w-full text-xl font-bold font-mono text-roble-800 bg-roble-50 border border-roble-300 rounded-xl p-2.5 flex items-center justify-between";
+      } else if (cashInput > 0) {
+        const deficit = calculatedTotal - cashInput;
+        changeDisplay.innerHTML = `<span class="text-xs font-semibold">Faltan: $${deficit.toFixed(2)}</span> <i class="fa-solid fa-triangle-exclamation text-amber-600 text-base"></i>`;
+        changeDisplay.className = "w-full text-xl font-bold font-mono text-amber-800 bg-amber-50 border border-amber-300 rounded-xl p-2.5 flex items-center justify-between";
+      } else {
+        changeDisplay.innerHTML = `<span>$0.00</span> <i class="fa-solid fa-hand-holding-dollar text-roble-600 text-base"></i>`;
+        changeDisplay.className = "w-full text-xl font-bold font-mono text-roble-800 bg-roble-200 rounded-xl p-2.5 flex items-center justify-between";
+      }
+    }
+
+    function resetCalculator() {
+      document.getElementById('inputCash').value = '';
+      ultimoTicketContado = '';
+      setDiscount('NONE');
+      if (!autoExitActive) {
+        document.getElementById('toggleAutoExit').checked = true;
+        toggleAutoExitHandler();
+      }
+      syncExitTimeWithClock();
+    }
+  </script>
+</body>
+</html>
