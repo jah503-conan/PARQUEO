@@ -72,7 +72,7 @@
         </div>
       </div>
 
-      <!-- Clock, Day Badge & Global Accumulated Counter -->
+      <!-- Clock, Day Badge & Accumulated Counter -->
       <div class="flex flex-wrap items-center gap-3 bg-cream-100 px-4 py-2 rounded-xl border border-cream-300 shadow-inner">
         <div class="text-right">
           <div id="liveClock" class="text-lg font-bold font-mono tracking-wider text-roble-900">00:00:00 AM</div>
@@ -83,11 +83,11 @@
           ---
         </div>
         <div class="h-8 w-px bg-roble-200 mx-0.5"></div>
-        <div class="flex items-center gap-2 bg-white px-3 py-1 rounded-lg border border-roble-200 shadow-xs" title="Total acumulado histórico de tickets consultados en las 4 cajas">
+        <div class="flex items-center gap-2 bg-white px-3 py-1 rounded-lg border border-roble-200 shadow-xs" title="Total acumulado de tickets en esta computadora (doble clic para reiniciar a 0)">
           <i class="fa-solid fa-receipt text-roble-600 text-sm"></i>
           <div class="leading-tight">
             <span class="text-[10px] font-bold uppercase tracking-wider text-roble-700 block">Tickets Atendidos</span>
-            <span id="globalCounter" class="text-sm font-black font-mono text-roble-900">...</span>
+            <span id="globalCounter" class="text-sm font-black font-mono text-roble-900">0</span>
           </div>
         </div>
       </div>
@@ -315,7 +315,7 @@
         <span>Tarifario Oficial de Estacionamiento</span>
       </div>
       <div class="font-medium text-slate-400">
-        Control de Caja v2.3
+        Control de Caja v2.4
       </div>
     </div>
   </footer>
@@ -328,19 +328,51 @@
     let isCashCalcActive = false;
     let calculatedTotal = 0.00;
 
-    // Contador Global Compartido entre las 4 computadoras (CounterAPI v2)
-    const COUNTER_V2_BASE = 'https://api.counterapi.dev/v2/grupo-roble-parqueo/tickets-atendidos';
-    let debounceTimer = null;
-    let ultimoTicketContado = '';
-    let initialLoadDone = false;
+    // Contador local vinculado al cambio de Hora de Entrada (sin depender de APIs externas)
+    const LOCAL_COUNTER_KEY = 'roble_tickets_atendidos_pc';
+    let entryDebounceTimer = null;
+    let ultimaHoraContada = '';
+    let appReady = false;
 
     const daysOfWeek = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
+
+    function obtenerContador() {
+      return parseInt(localStorage.getItem(LOCAL_COUNTER_KEY) || '0', 10);
+    }
+
+    function mostrarContador(valor) {
+      localStorage.setItem(LOCAL_COUNTER_KEY, String(valor));
+      const counterEl = document.getElementById('globalCounter');
+      if (counterEl) {
+        counterEl.textContent = valor.toLocaleString('es-ES');
+      }
+    }
+
+    function registrarTicketPorHoraEntrada() {
+      if (!appReady) return;
+      clearTimeout(entryDebounceTimer);
+      entryDebounceTimer = setTimeout(() => {
+        const entryEl = document.getElementById('inputEntryTime');
+        if (!entryEl || !entryEl.value) return;
+
+        if (entryEl.value === ultimaHoraContada) return;
+        ultimaHoraContada = entryEl.value;
+
+        mostrarContador(obtenerContador() + 1);
+      }, 1500);
+    }
+
+    function reiniciarContadorManual() {
+      if (confirm('¿Deseas reiniciar el contador de Tickets Atendidos de esta computadora a 0?')) {
+        ultimaHoraContada = '';
+        mostrarContador(0);
+      }
+    }
 
     function iniciarAplicacion() {
       updateClock();
       setInterval(updateClock, 1000);
 
-      // Set default entry time to current time - 1 hour for initial demo
       const now = new Date();
       let entryHour = now.getHours() - 1;
       if (entryHour < 0) entryHour += 24;
@@ -349,14 +381,19 @@
       const entryEl = document.getElementById('inputEntryTime');
       if (entryEl) {
         entryEl.value = `${strEntryH}:${strEntryM}`;
+        ultimaHoraContada = entryEl.value;
+      }
+
+      const counterEl = document.getElementById('globalCounter');
+      if (counterEl) {
+        counterEl.parentElement.parentElement.style.cursor = 'pointer';
+        counterEl.parentElement.parentElement.title = 'Doble clic para reiniciar el contador de esta PC a 0';
+        counterEl.parentElement.parentElement.addEventListener('dblclick', reiniciarContadorManual);
       }
 
       syncExitTimeWithClock();
-      initialLoadDone = true;
-
-      // Carga inicial y refresco automático cada 30s para ver lo que suman las otras 3 PC
-      cargarContadorGlobal();
-      setInterval(cargarContadorGlobal, 30000);
+      mostrarContador(obtenerContador());
+      appReady = true;
 
       registrarServiceWorkerSeguro();
     }
@@ -371,55 +408,6 @@
       if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
-    }
-
-    async function fetchConTiempoLimite(url, timeoutMs = 5000) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        return await fetch(url, { signal: controller.signal });
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-
-    async function cargarContadorGlobal() {
-      const counterEl = document.getElementById('globalCounter');
-      if (!counterEl) return;
-      try {
-        const res = await fetchConTiempoLimite(COUNTER_V2_BASE);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const json = await res.json();
-        const total = json?.data?.up_count ?? 0;
-        counterEl.textContent = Number(total).toLocaleString('es-ES');
-      } catch (e) {
-        if (counterEl.textContent === '...') {
-          counterEl.textContent = '0';
-        }
-      }
-    }
-
-    function programarConteoConsulta() {
-      if (!initialLoadDone) return;
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(async () => {
-        const horaEntrada = document.getElementById('inputEntryTime').value;
-        const claveActual = `${horaEntrada}-${currentModalidad}-${currentDiscount}`;
-        if (!horaEntrada || claveActual === ultimoTicketContado) return;
-        ultimoTicketContado = claveActual;
-
-        try {
-          const res = await fetchConTiempoLimite(`${COUNTER_V2_BASE}/up`);
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const json = await res.json();
-          const total = json?.data?.up_count;
-          if (typeof total === 'number') {
-            document.getElementById('globalCounter').textContent = total.toLocaleString('es-ES');
-          }
-        } catch (e) {
-          // Sin interrumpir la operación de cobro si hay microcorte de red
-        }
-      }, 2000);
     }
 
     function updateClock() {
@@ -485,13 +473,12 @@
 
     function manualEntryTimeChanged() {
       calcularTarifa();
-      programarConteoConsulta();
+      registrarTicketPorHoraEntrada();
     }
 
     function manualExitTimeChanged() {
       if (!autoExitActive) {
         calcularTarifa();
-        programarConteoConsulta();
       }
     }
 
@@ -512,7 +499,6 @@
       }
 
       calcularTarifa();
-      programarConteoConsulta();
     }
 
     function setDiscount(type) {
@@ -537,7 +523,6 @@
       }
 
       calcularTarifa();
-      programarConteoConsulta();
     }
 
     function toggleCashCalcHandler() {
@@ -551,7 +536,6 @@
       }
     }
 
-    // Calculation Engine with SmartFit, Cinépolis, 0-10 Min Rules & Midnight Detection
     function calcularTarifa() {
       const entryVal = document.getElementById('inputEntryTime').value;
       const exitVal = document.getElementById('inputExitTime').value;
@@ -584,7 +568,6 @@
 
       if (currentModalidad === 'GENERAL') {
         if (diffMinutes <= 10) {
-          // Gracia / Tolerancia: 0 a 10 minutos es gratis en ticket normal
           subtotal = 0.00;
           baseRateText = "$0.00 (Gratis 0-10m)";
           gracePeriodBadge.classList.remove('hidden');
@@ -602,7 +585,6 @@
           baseRateText = `$1.00 + ${extraHours}h extra`;
         }
       } else {
-        // Tarjeta recargable: Cobra desde el minuto 1
         if (diffMinutes <= 180) {
           subtotal = 0.50;
           baseRateText = "$0.50 (<= 3h)";
@@ -628,11 +610,10 @@
         discountLabel = "Descuento CINÉPOLIS:";
       } else if (currentDiscount === 'SMARTFIT') {
         discountLabel = "Descuento SMARTFIT:";
-        // SmartFit logic: Valid <= 120 minutes
         if (diffMinutes <= 120) {
-          discount = subtotal; // Covers 100% of the cost ($0.00 total)
+          discount = subtotal;
         } else {
-          discount = 0.00; // Over 2 hours -> Exceeded, no effect!
+          discount = 0.00;
           warningBox.classList.remove('hidden');
         }
       }
@@ -674,7 +655,6 @@
 
     function resetCalculator() {
       document.getElementById('inputCash').value = '';
-      ultimoTicketContado = '';
       setDiscount('NONE');
       if (!autoExitActive) {
         document.getElementById('toggleAutoExit').checked = true;
