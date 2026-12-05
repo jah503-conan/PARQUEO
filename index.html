@@ -1,29 +1,18 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<!-- Metadatos para PWA e iOS (Safari) -->
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#799047">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Parqueo Roble">
-<link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3005/3005380.png">
-
-<!-- Script para registrar el Service Worker -->
-<script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js')
-        .then(reg => console.log('PWA Lista:', reg.scope))
-        .catch(err => console.error('Error PWA:', err));
-    });
-  }
-</script>
-
-
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sistema de Parqueo - Grupo Roble</title>
+
+    <!-- Metadatos para PWA e iOS (Safari) -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#799047">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Parqueo Roble">
+    <link rel="apple-touch-icon" href="./logo-roble.png">
+
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -88,29 +77,34 @@
     <header class="bg-white border-b-2 border-roble-500 shadow-md">
         <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-4">
             
-            <!-- Logo Brand Header -->
+            <!-- Logo Brand Header con imagen local logo-roble.png -->
             <div class="flex items-center space-x-3.5">
-                <div class="w-12 h-12 bg-cream-100 border border-roble-300 rounded-xl p-1.5 flex items-center justify-center shadow-sm">
-                    <svg viewBox="0 0 100 100" class="w-full h-full text-roble-600 fill-current">
-                        <path d="M50 12 C35 12 20 22 20 38 C20 46 25 53 32 58 C28 62 26 68 28 73 C30 78 35 81 41 81 L45 81 L45 92 L55 92 L55 81 L59 81 C65 81 70 78 72 73 C74 68 72 62 68 58 C75 53 80 46 80 38 C80 22 65 12 50 12 Z M50 20 C61 20 71 27 71 38 C71 44 67 50 61 53 L58 55 L61 58 C64 61 65 65 64 68 C63 72 60 73 56 73 L44 73 C40 73 37 72 36 68 C35 65 36 61 39 58 L42 55 L39 53 C33 50 29 44 29 38 C29 27 39 20 50 20 Z" />
-                    </svg>
+                <div class="w-16 h-16 bg-white border border-roble-300 rounded-xl p-1 flex items-center justify-center shadow-sm overflow-hidden shrink-0">
+                    <img src="./logo-roble.png" alt="Logo Grupo Roble" class="w-full h-full object-contain">
                 </div>
                 <div>
-                    <span class="text-xs font-bold font-roble-title tracking-widest text-roble-700 block -mb-0.5">GRUPO</span>
-                    <h1 class="text-2xl font-black font-roble-title text-roble-900 tracking-wider">ROBLE</h1>
-                    <p class="text-[11px] text-slate-500 font-semibold tracking-wide uppercase">Sistema de Cobro de Parqueo</p>
+                    <h1 class="text-xl sm:text-2xl font-black font-roble-title text-roble-900 tracking-wider leading-tight">PARQUEO ROBLE</h1>
+                    <p class="text-[11px] text-roble-700 font-semibold tracking-wide uppercase">Sistema de Cobro de Estacionamiento</p>
                 </div>
             </div>
 
-            <!-- Clock and Day Badge -->
-            <div class="flex items-center space-x-3 bg-cream-100 px-4 py-2 rounded-xl border border-cream-300 shadow-inner">
+            <!-- Clock, Day Badge & Global Accumulated Counter -->
+            <div class="flex flex-wrap items-center gap-3 bg-cream-100 px-4 py-2 rounded-xl border border-cream-300 shadow-inner">
                 <div class="text-right">
                     <div id="liveClock" class="text-lg font-bold font-mono tracking-wider text-roble-900">00:00:00 AM</div>
                     <div id="liveDate" class="text-xs text-roble-700 font-medium">Cargando fecha...</div>
                 </div>
-                <div class="h-8 w-px bg-roble-200 mx-1"></div>
+                <div class="h-8 w-px bg-roble-200 mx-0.5"></div>
                 <div id="dayBadge" class="bg-roble-600 text-white text-xs font-black uppercase px-3 py-1 rounded-lg tracking-wider shadow-sm">
                     ---
+                </div>
+                <div class="h-8 w-px bg-roble-200 mx-0.5"></div>
+                <div class="flex items-center gap-2 bg-white px-3 py-1 rounded-lg border border-roble-200 shadow-xs" title="Total acumulado histórico de tickets consultados">
+                    <i class="fa-solid fa-receipt text-roble-600 text-sm"></i>
+                    <div class="leading-tight">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-roble-700 block">Tickets Atendidos</span>
+                        <span id="globalCounter" class="text-sm font-black font-mono text-roble-900">0</span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -172,6 +166,24 @@
                             <span id="exitStatusBadge" class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">EN VIVO</span>
                         </div>
                         <input type="time" id="inputExitTime" readonly onchange="manualExitTimeChanged()" onkeyup="manualExitTimeChanged()" class="w-full text-2xl font-black font-mono text-roble-900 bg-slate-100 border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-roble-500 focus:outline-none transition-all shadow-inner">
+                    </div>
+                </div>
+
+                <!-- Indicador Visual: Tiempo de Gracia (0 - 10 min en Ticket Normal) -->
+                <div id="gracePeriodBadge" class="hidden p-3 bg-roble-50 border border-roble-300 rounded-xl text-roble-900 flex items-center gap-2.5 text-xs">
+                    <i class="fa-solid fa-hourglass-start text-roble-600 text-sm shrink-0"></i>
+                    <div>
+                        <span class="font-bold">Tiempo de Gracia Activo (0 - 10 min):</span>
+                        <span>Estadía dentro de los primeros 10 minutos en Ticket Normal sin cobro base.</span>
+                    </div>
+                </div>
+
+                <!-- Alerta: Cruce de Medianoche -->
+                <div id="midnightAlert" class="hidden p-3 bg-cream-100 border border-cream-300 rounded-xl text-roble-900 flex items-center gap-2.5 text-xs">
+                    <i class="fa-solid fa-moon text-roble-700 text-sm shrink-0"></i>
+                    <div>
+                        <span class="font-bold">Cruce de Medianoche Detectado:</span>
+                        <span>La hora de salida es menor a la de entrada; el cálculo se realizó sumando 24 horas (día siguiente).</span>
                     </div>
                 </div>
             </div>
@@ -343,22 +355,96 @@
         let isCashCalcActive = false;
         let calculatedTotal = 0.00;
 
+        // Opción A: Contador Acumulado Permanente en la nube (CounterAPI) con debounce
+        const COUNTER_URL = 'https://api.counterapi.dev/v1/grupo-roble-parqueo/consultas';
+        let debounceTimer = null;
+        let ultimoTicketContado = '';
+        let initialLoadDone = false;
+
         const daysOfWeek = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
 
-        window.onload = function() {
+        function iniciarAplicacion() {
             updateClock();
             setInterval(updateClock, 1000);
-            
+
             // Set default entry time to current time - 1 hour for initial demo
             const now = new Date();
             let entryHour = now.getHours() - 1;
             if (entryHour < 0) entryHour += 24;
             const strEntryH = String(entryHour).padStart(2, '0');
             const strEntryM = String(now.getMinutes()).padStart(2, '0');
-            
-            document.getElementById('inputEntryTime').value = `${strEntryH}:${strEntryM}`;
+
+            const entryEl = document.getElementById('inputEntryTime');
+            if (entryEl) {
+                entryEl.value = `${strEntryH}:${strEntryM}`;
+            }
+
             syncExitTimeWithClock();
-        };
+            initialLoadDone = true;
+
+            cargarContadorGlobal();
+            registrarServiceWorkerSeguro();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', iniciarAplicacion);
+        } else {
+            iniciarAplicacion();
+        }
+
+        function registrarServiceWorkerSeguro() {
+            if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+        }
+
+        async function fetchConTiempoLimite(url, timeoutMs = 4000) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                return await fetch(url, { signal: controller.signal });
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        async function cargarContadorGlobal() {
+            const counterEl = document.getElementById('globalCounter');
+            if (!counterEl) return;
+            try {
+                const res = await fetchConTiempoLimite(COUNTER_URL);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                const total = typeof data.count === 'number' ? data.count : 0;
+                counterEl.textContent = total.toLocaleString('es-ES');
+            } catch (e) {
+                counterEl.textContent = '0';
+            }
+        }
+
+        function programarConteoConsulta() {
+            if (!initialLoadDone) return;
+
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(async () => {
+                const horaEntrada = document.getElementById('inputEntryTime').value;
+                const claveActual = `${horaEntrada}-${currentModalidad}-${currentDiscount}`;
+
+                if (!horaEntrada || claveActual === ultimoTicketContado) return;
+                ultimoTicketContado = claveActual;
+
+                try {
+                    const res = await fetchConTiempoLimite(`${COUNTER_URL}/up`);
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const data = await res.json();
+                    if (typeof data.count === 'number') {
+                        document.getElementById('globalCounter').textContent = data.count.toLocaleString('es-ES');
+                    }
+                } catch (e) {
+                    // Sin interrumpir la operación de cobro si falla la red
+                }
+            }, 3000);
+        }
 
         function updateClock() {
             const now = new Date();
@@ -371,14 +457,22 @@
             hours = hours ? hours : 12;
             const strHours = String(hours).padStart(2, '0');
 
-            document.getElementById('liveClock').textContent = `${strHours}:${minutes}:${seconds} ${ampm}`;
+            const clockEl = document.getElementById('liveClock');
+            if (clockEl) {
+                clockEl.textContent = `${strHours}:${minutes}:${seconds} ${ampm}`;
+            }
 
             const dayName = daysOfWeek[now.getDay()];
             const options = { day: 'numeric', month: 'short', year: 'numeric' };
-            document.getElementById('liveDate').textContent = now.toLocaleDateString('es-ES', options);
+            const dateEl = document.getElementById('liveDate');
+            if (dateEl) {
+                dateEl.textContent = now.toLocaleDateString('es-ES', options);
+            }
 
             const dayBadge = document.getElementById('dayBadge');
-            dayBadge.textContent = dayName;
+            if (dayBadge) {
+                dayBadge.textContent = dayName;
+            }
 
             if (autoExitActive) {
                 syncExitTimeWithClock();
@@ -389,7 +483,10 @@
             const now = new Date();
             const hours = String(now.getHours()).padStart(2, '0');
             const minutes = String(now.getMinutes()).padStart(2, '0');
-            document.getElementById('inputExitTime').value = `${hours}:${minutes}`;
+            const exitEl = document.getElementById('inputExitTime');
+            if (exitEl) {
+                exitEl.value = `${hours}:${minutes}`;
+            }
             calcularTarifa();
         }
 
@@ -414,11 +511,13 @@
 
         function manualEntryTimeChanged() {
             calcularTarifa();
+            programarConteoConsulta();
         }
 
         function manualExitTimeChanged() {
             if (!autoExitActive) {
                 calcularTarifa();
+                programarConteoConsulta();
             }
         }
 
@@ -439,6 +538,7 @@
             }
 
             calcularTarifa();
+            programarConteoConsulta();
         }
 
         function setDiscount(type) {
@@ -463,6 +563,7 @@
             }
 
             calcularTarifa();
+            programarConteoConsulta();
         }
 
         function toggleCashCalcHandler() {
@@ -476,7 +577,7 @@
             }
         }
 
-        // Calculation Engine with SmartFit, Cinépolis and 0-10 Min Rules
+        // Calculation Engine with SmartFit, Cinépolis, 0-10 Min Rules & Midnight Detection
         function calcularTarifa() {
             const entryVal = document.getElementById('inputEntryTime').value;
             const exitVal = document.getElementById('inputExitTime').value;
@@ -489,8 +590,13 @@
             let entryTotalMinutes = entryH * 60 + entryM;
             let exitTotalMinutes = exitH * 60 + exitM;
 
-            if (exitTotalMinutes < entryTotalMinutes) {
+            const cruzoMedianoche = exitTotalMinutes < entryTotalMinutes;
+            const midnightAlert = document.getElementById('midnightAlert');
+            if (cruzoMedianoche) {
                 exitTotalMinutes += 24 * 60;
+                midnightAlert.classList.remove('hidden');
+            } else {
+                midnightAlert.classList.add('hidden');
             }
 
             const diffMinutes = exitTotalMinutes - entryTotalMinutes;
@@ -501,12 +607,15 @@
 
             let subtotal = 0;
             let baseRateText = "$0.00";
+            const gracePeriodBadge = document.getElementById('gracePeriodBadge');
+            gracePeriodBadge.classList.add('hidden');
 
             if (currentModalidad === 'GENERAL') {
                 if (diffMinutes <= 10) {
                     // Gracia / Tolerancia: 0 a 10 minutos es gratis en ticket normal
                     subtotal = 0.00;
                     baseRateText = "$0.00 (Gratis 0-10m)";
+                    gracePeriodBadge.classList.remove('hidden');
                 } else if (diffMinutes <= 120) {
                     subtotal = 0.50;
                     baseRateText = "$0.50 (<= 2h)";
@@ -594,6 +703,7 @@
 
         function resetCalculator() {
             document.getElementById('inputCash').value = '';
+            ultimoTicketContado = '';
             setDiscount('NONE');
             
             if (!autoExitActive) {
