@@ -329,7 +329,7 @@
 
                     <!-- Aviso visible de descuento en el resumen -->
                     <div id="summaryDiscountPill" class="hidden mb-4 px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-400/60 text-amber-200 text-xs font-bold flex items-center justify-between">
-                        <span><i class="fa-solid fa-tag mr-1.5 text-amber-300"></i>d\DESCUENTO ACTIVO</span>
+                        <span><i class="fa-solid fa-tag mr-1.5 text-amber-300"></i>DESCUENTO ACTIVO</span>
                         <span id="summaryDiscountPillText" class="font-mono text-white">CINÉPOLIS</span>
                     </div>
 
@@ -385,7 +385,7 @@
                 <span>Tarifario Oficial de Estacionamiento</span>
             </div>
             <div class="font-medium text-slate-400">
-                Sistema de Caja v2.4.1
+                Sistema de Caja v2.4
             </div>
         </div>
     </footer>
@@ -399,8 +399,9 @@
         let isCashCalcActive = false;
         let calculatedTotal = 0.00;
 
-        // Contador local persistente (no se reinicia al recargar la página)
-        const LOCAL_COUNTER_KEY = 'roble_parqueo_tickets_v24';
+        // Contador local persistente (migra y fusiona roble_parqueo_tickets_v24 hacia roble_tickets_atendidos_pc)
+        const LOCAL_COUNTER_KEY = 'roble_tickets_atendidos_pc';
+        const LEGACY_COUNTER_KEY = 'roble_parqueo_tickets_v24';
         let debounceTimer = null;
         let ultimoTicketContado = '';
         let initialLoadDone = false;
@@ -437,8 +438,17 @@
         }
 
         function cargarContadorLocal() {
-            const actual = parseInt(localStorage.getItem(LOCAL_COUNTER_KEY) || '0', 10) || 0;
-            document.getElementById('localCounter').textContent = actual.toLocaleString('es-ES');
+            const anterior = parseInt(localStorage.getItem(LOCAL_COUNTER_KEY) || '0', 10) || 0;
+            const nuevo = parseInt(localStorage.getItem(LEGACY_COUNTER_KEY) || '0', 10) || 0;
+
+            let total = anterior;
+            if (nuevo > 0) {
+                total = anterior + nuevo;
+                localStorage.setItem(LOCAL_COUNTER_KEY, String(total));
+                localStorage.removeItem(LEGACY_COUNTER_KEY);
+            }
+
+            document.getElementById('localCounter').textContent = total.toLocaleString('es-ES');
         }
 
         function programarConteoLocal() {
